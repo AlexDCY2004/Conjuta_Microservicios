@@ -1,0 +1,7 @@
+$kind: http-request
+description: Permitido con contraseña temporal. Incrementar versión de sesión y rechazar JWT previos.
+url: "{{auth_url}}/api/auth/logout"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+order: 3000

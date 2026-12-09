@@ -1,0 +1,18 @@
+$kind: http-request
+description: "ADMIN o ANALYST activos con contraseña definitiva. Verificar JWT RS256 y claims localmente; obtener autorización vigente en AUTH antes de decodificar/analizar. 5 solicitudes/min por usuario, incluidas cargas inválidas. PNG/BMP RGB/RGBA de 8 bits por canal, sin animación; máximo 10 MiB y 4096x4096. Validar extensión/MIME/firma/decodificación y SHA-256 del original. Síncrono con plazo inicial de procesamiento de 10 s, sin contar subida ni espera AUTH. Timeout: detener trabajador, persistir error y limpiar temporales. Sin_indicios se conserva normal; sospechoso/no_concluyente en cuarentena. Archivos 30 días; informe 90 días. Propiedad asignada desde JWT validado, nunca desde el cliente. Verificar orden real de parsing multipart y límites antes de implementar."
+url: "{{stego_url}}/api/steganography/analyze"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src:
+        - samples/calibration_00_000.png
+scripts:
+  - type: afterResponse
+    code: if (pm.response.code >= 200 && pm.response.code < 300) pm.collectionVariables.set('analysis_id', pm.response.json().analysis_id);
+    language: text/javascript
+order: 1000

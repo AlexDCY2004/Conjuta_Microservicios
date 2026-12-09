@@ -1,0 +1,7 @@
+$kind: http-request
+description: id de asignación. No retirar USER ni el último ADMIN activo. Cambios efectivos en nuevas peticiones; conservar otros roles. Comprobar invariantes concurrentemente.
+url: "{{auth_url}}/api/user-roles/{{assignment_id}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{token}}
+order: 14000

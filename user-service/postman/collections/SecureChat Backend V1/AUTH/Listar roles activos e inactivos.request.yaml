@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{auth_url}}/api/roles"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+order: 10000

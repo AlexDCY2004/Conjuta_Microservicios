@@ -1,0 +1,19 @@
+$kind: http-request
+description: Solo usuario y rol existentes y activos. Duplicado 409. Permite nombrar ADMIN. FK y UNIQUE(user_id,role_id) en BD; efecto vigente sin nuevo login, salvo contraseña temporal.
+url: "{{auth_url}}/api/user-roles"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "user_id": "{{user_id}}",
+      "role_id": "{{analyst_role_id}}"
+    }
+scripts:
+  - type: afterResponse
+    code: if (pm.response.code >= 200 && pm.response.code < 300) pm.collectionVariables.set('assignment_id', pm.response.json().id);
+    language: text/javascript
+order: 12000

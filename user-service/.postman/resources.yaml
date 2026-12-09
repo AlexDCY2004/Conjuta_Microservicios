@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: dd3ffdfa-be06-4dee-82b2-55f1fc3a75e2
+
+cloudResources:
+  collections:
+    ../postman/collections/SecureChat Backend V1: ee53c4a7-f44e-48ed-9e54-bbc22a7fb226
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

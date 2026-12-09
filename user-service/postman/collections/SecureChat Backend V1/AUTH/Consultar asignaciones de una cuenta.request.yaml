@@ -1,0 +1,9 @@
+$kind: http-request
+description: Incluir roles inactivos con estado. Requiere filtro user_id; no es un listado global implícito.
+url: "{{auth_url}}/api/user-roles?user_id={{user_id}}"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+queryParams:
+  user_id: "{{user_id}}"
+order: 13000

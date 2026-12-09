@@ -1,0 +1,45 @@
+$kind: collection
+description: Solicitudes de los contratos. Configure la CA local y variables; ejecute en orden según README, no contra producción. El runner automatizado verificable es scripts/run_integration.py.
+variables:
+  - key: auth_url
+    value: https://localhost:3001
+    disabled: false
+  - key: stego_url
+    value: https://localhost:8000
+    disabled: false
+  - key: admin_identifier
+    value: ""
+    disabled: false
+  - key: admin_password
+    value: ""
+    disabled: false
+  - key: new_admin_password
+    value: ""
+    disabled: false
+  - key: token
+    secret: true
+    disabled: false
+  - key: user_id
+    value: ""
+    disabled: false
+  - key: analyst_role_id
+    value: ""
+    disabled: false
+  - key: assignment_id
+    value: ""
+    disabled: false
+  - key: analysis_id
+    value: ""
+    disabled: false
+  - key: service_key
+    value: ""
+    disabled: false
+  - key: new_username
+    value: demo_user
+    disabled: false
+  - key: new_email
+    value: demo-user@example.com
+    disabled: false
+  - key: temporary_password
+    value: Temporal1!
+    disabled: false

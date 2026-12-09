@@ -1,0 +1,15 @@
+$kind: http-request
+description: Permitido con cambio pendiente. Verificar contraseña actual; nueva diferente y política de Password. Invalidar todos los tokens y exigir login nuevo. No emite token nuevo.
+url: "{{auth_url}}/api/auth/change-password"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "current_password": "{{admin_password}}",
+      "new_password": "{{new_admin_password}}"
+    }
+order: 4000

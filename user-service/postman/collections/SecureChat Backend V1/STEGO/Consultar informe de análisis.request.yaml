@@ -1,0 +1,7 @@
+$kind: http-request
+description: "Autorización nueva desde AUTH, sin caché positiva. ANALYST solo propietario; ADMIN cualquier resultado con auditoría; USER sin acceso. STEGO verifica propietario persistido. Incluye resultados error si fueron registrados. Informe disponible 90 días aunque imagen expire a 30; informar disponibilidad real. No descarga imagen ni revela rutas. Propiedad insuficiente 403; recurso inexistente/expirado 404. AUTH inaccesible o decisión no verificable: 503, sin entregar informe."
+url: "{{stego_url}}/api/steganography/results/{{analysis_id}}"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+order: 2000

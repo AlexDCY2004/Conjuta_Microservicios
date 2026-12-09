@@ -1,0 +1,17 @@
+$kind: http-request
+url: https://localhost:3001/api/auth/login
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"identifier\": \"analista1\",\r
+
+    \  \"password\": \"@Pass1234\"\r
+
+    }\r\n"
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_1e2c}}"
+order: 1910

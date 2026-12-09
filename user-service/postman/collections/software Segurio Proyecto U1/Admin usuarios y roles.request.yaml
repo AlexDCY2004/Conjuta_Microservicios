@@ -1,0 +1,8 @@
+$kind: http-request
+url: https://localhost:3001/api/roles
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{json_web_token_0njz}}"
+order: 1769

@@ -1,0 +1,20 @@
+$kind: http-request
+description: Creación atómica con USER obligatorio. USER debe existir y estar activo; si no, 409. Username/email incluso de cuentas eliminadas permanecen reservados.
+url: "{{auth_url}}/api/users"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "username": "{{new_username}}",
+      "email": "{{new_email}}",
+      "password": "{{temporary_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: if (pm.response.code >= 200 && pm.response.code < 300) pm.collectionVariables.set('user_id', pm.response.json().id);
+    language: text/javascript
+order: 5000

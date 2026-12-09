@@ -1,0 +1,17 @@
+$kind: http-request
+name: Obtener decisión actual por acción/recurso
+description: "Contrato técnico propuesto: autenticación del servicio mediante X-Service-Key. HTTP 401/403 autentica/autoriza al servicio, no al subject_token. Sujeto inválido se expresa con allowed=false y reason; STEGO mapea token inválido/revocado/inactivo a 401 y permisos/contraseña pendiente a 403. Decisión nueva por petición; sin caché positiva. Validar estado/versión y roles persistidos. Para results.read comprobar UUID y devolver alcance; STEGO aplica propiedad. No es una decisión permanente."
+url: "{{auth_url}}/internal/authorization/check"
+method: POST
+headers:
+  X-Service-Key: "{{service_key}}"
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "subject_token": "{{token}}",
+      "action": "steganography.analyze",
+      "resource_id": null
+    }
+order: 15000

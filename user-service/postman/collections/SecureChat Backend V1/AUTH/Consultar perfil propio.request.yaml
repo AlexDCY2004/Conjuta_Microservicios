@@ -1,0 +1,7 @@
+$kind: http-request
+description: Cuenta activa; permitido con cambio de contraseña pendiente. Roles consultados en BD, nunca desde permisos enviados por el cliente.
+url: "{{auth_url}}/api/auth/profile"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+order: 2000

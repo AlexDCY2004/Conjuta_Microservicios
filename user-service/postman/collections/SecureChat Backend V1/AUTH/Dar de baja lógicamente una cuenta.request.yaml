@@ -1,0 +1,7 @@
+$kind: http-request
+description: Invalidar sesiones; mantener trazabilidad y reservar username/email. Último ADMIN activo protegido. PATCH no restaura cuentas eliminadas.
+url: "{{auth_url}}/api/users/{{user_id}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{token}}
+order: 8000

@@ -1,0 +1,19 @@
+$kind: http-request
+description: Nombres limitados a ADMIN/ANALYST/USER; duplicado 409. Bootstrap crea ADMIN y USER; crear ANALYST desde API tras cambiar contraseña del primer ADMIN.
+url: "{{auth_url}}/api/roles"
+method: POST
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "ANALYST",
+      "description": "Analiza im\u00e1genes"
+    }
+scripts:
+  - type: afterResponse
+    code: if (pm.response.code >= 200 && pm.response.code < 300) pm.collectionVariables.set('analyst_role_id', pm.response.json().id);
+    language: text/javascript
+order: 9000

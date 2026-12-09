@@ -1,0 +1,18 @@
+$kind: http-request
+description: "5 fallos consecutivos por cuenta: bloqueo de login 15 min. 20 solicitudes/min por IP (correctas e incorrectas). Mensajes genéricos. Contraseña temporal permite solo perfil, cambio propio y logout."
+url: "{{auth_url}}/api/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "identifier": "{{admin_identifier}}",
+      "password": "{{admin_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: if (pm.response.code >= 200 && pm.response.code < 300) pm.collectionVariables.set('token', pm.response.json().access_token);
+    language: text/javascript
+order: 1000

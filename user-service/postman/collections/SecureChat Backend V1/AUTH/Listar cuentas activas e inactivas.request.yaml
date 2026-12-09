@@ -1,0 +1,7 @@
+$kind: http-request
+description: Excluir cuentas eliminadas lógicamente. Nunca incluir hashes ni contraseñas.
+url: "{{auth_url}}/api/users"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+order: 6000

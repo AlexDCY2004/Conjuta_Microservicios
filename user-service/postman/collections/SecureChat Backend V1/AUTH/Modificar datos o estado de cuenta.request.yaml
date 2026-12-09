@@ -1,0 +1,14 @@
+$kind: http-request
+description: Sin edición de contraseñas ni roles. Desactivar invalida sesiones; reactivar exige nuevo login. Impedir dejar cero administradores activos; garantía transaccional.
+url: "{{auth_url}}/api/users/{{user_id}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "status": "INACTIVE"
+    }
+order: 7000

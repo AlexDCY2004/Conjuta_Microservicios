@@ -1,0 +1,14 @@
+$kind: http-request
+description: No renombrar ni desactivar ADMIN. Descripción informativa, sin nuevos permisos. Desactivar USER/ANALYST suspende permisos; reactivar restaura asignaciones existentes.
+url: "{{auth_url}}/api/roles/{{analyst_role_id}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{token}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "description": "Analiza im\u00e1genes y consulta resultados propios v2"
+    }
+order: 11000

@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{auth_url}}/health"
+method: GET
+headers:
+  Authorization: Bearer {{token}}
+order: 16000
