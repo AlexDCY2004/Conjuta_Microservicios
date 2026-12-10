@@ -30,11 +30,13 @@ public class OrderController {
     private final OrderCheckout checkout;
     private final OrderService orders;
     private final InventoryWorkflow inventory;
+    private final CheckoutRateLimit limits;
 
-    OrderController(OrderCheckout checkout, OrderService orders, InventoryWorkflow inventory) {
+    OrderController(OrderCheckout checkout, OrderService orders, InventoryWorkflow inventory, CheckoutRateLimit limits) {
         this.checkout = checkout;
         this.orders = orders;
         this.inventory = inventory;
+        this.limits = limits;
     }
 
     @PostMapping
@@ -42,6 +44,7 @@ public class OrderController {
                                            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
                                            @Valid @RequestBody OrderApi.CreateOrder input,
                                            HttpServletRequest request) {
+        limits.check(actor.userId());
         var items = checkout.loadItems(input, authorization);
         var order = orders.create(actor, input.observations(), items, OrderRequestEvidence.from(request));
         inventory.reconcile(order.id());

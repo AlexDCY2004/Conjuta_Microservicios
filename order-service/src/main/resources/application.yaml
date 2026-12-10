@@ -33,8 +33,9 @@ management:
         include: health
 
 logging:
-  pattern:
-    level: "%5p [requestId:%X{requestId:-}]"
+  structured:
+    format:
+      console: logstash
 
 integrations:
   users-url: ${USER_SERVICE_URL:http://127.0.0.1:3001}

@@ -15,7 +15,7 @@ class ApiErrors {
     ResponseEntity<ProblemDetail> apiError(ResponseStatusException error) {
         var payload = ProblemDetail.forStatusAndDetail(error.getStatusCode(), error.getReason());
         payload.setProperty("requestId", RequestIds.current());
-        var response = ResponseEntity.status(error.getStatusCode());
+        var response = ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders());
         if (error.getStatusCode().equals(HttpStatus.UNAUTHORIZED)) {
             response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }

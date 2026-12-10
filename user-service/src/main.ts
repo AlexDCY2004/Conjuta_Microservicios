@@ -1,5 +1,6 @@
 import {
   ClassSerializerInterceptor,
+  ConsoleLogger,
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
@@ -39,6 +40,7 @@ async function bootstrap() {
     await NestFactory
       .create<NestExpressApplication>(
         AppModule,
+        { logger: new ConsoleLogger({ json: true }) },
       );
 
   const config =

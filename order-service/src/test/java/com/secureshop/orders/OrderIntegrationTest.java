@@ -23,10 +23,14 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.benmanes.caffeine.cache.Cache;
 import com.secureshop.orders.order.InventoryWorkflow;
+import com.secureshop.orders.http.UpstreamClients;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -34,9 +38,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @SpringBootTest(properties = {
@@ -67,6 +73,15 @@ class OrderIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
     @Autowired InventoryWorkflow inventory;
+    @Autowired ApplicationContext context;
+    @Autowired UpstreamClients upstreamClients;
+
+    @BeforeEach
+    void resetRateLimits() {
+        var cache = (Cache<?, ?>) ReflectionTestUtils.getField(context.getBean("checkoutRateLimit"), "users");
+        cache.invalidateAll();
+        ((CircuitBreaker) ReflectionTestUtils.getField(upstreamClients, "userCircuit")).reset();
+    }
 
     @DynamicPropertySource
     static void integrations(DynamicPropertyRegistry registry) {
@@ -166,6 +181,31 @@ class OrderIntegrationTest {
     private void makeRetryDue(String orderId) {
         db.update("UPDATE orders SET inventory_retry_at = ? WHERE id = ?",
                 LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1), orderId);
+    }
+
+    @Test
+    void limitsCheckoutAttemptsPerAccount() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mvc.perform(orderRequest(items(MISSING, 1))).andExpect(status().isUnprocessableEntity());
+        }
+        mvc.perform(orderRequest(items(MISSING, 1)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER));
+        mvc.perform(withToken(post(ORDERS), "customer-two").contentType(MediaType.APPLICATION_JSON)
+                        .content(items(MISSING, 1)))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void opensTheAuthenticationCircuitAfterRepeatedUpstreamFailures() throws Exception {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            mvc.perform(withToken(get(ORDERS), "upstream-down"))
+                    .andExpect(status().isServiceUnavailable());
+        }
+        var circuit = (CircuitBreaker) ReflectionTestUtils.getField(upstreamClients, "userCircuit");
+        assertThat(circuit.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        mvc.perform(withToken(get(ORDERS), "customer-one")).andExpect(status().isServiceUnavailable());
+        assertThat(circuit.getMetrics().getNumberOfNotPermittedCalls()).isEqualTo(1);
     }
 
     @Test

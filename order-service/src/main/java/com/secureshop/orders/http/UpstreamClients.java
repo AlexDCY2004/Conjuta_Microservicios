@@ -8,10 +8,14 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -29,6 +33,8 @@ public class UpstreamClients {
     private final RestClient users;
     private final RestClient products;
     private final String inventoryToken;
+    private final CircuitBreaker userCircuit = circuit("users");
+    private final CircuitBreaker productCircuit = circuit("products");
 
     UpstreamClients(RestClient.Builder builder,
                     @Value("${integrations.users-url}") String usersUrl,
@@ -49,7 +55,7 @@ public class UpstreamClients {
     }
 
     Actor authenticate(String authorization) {
-        Profile profile = get(users, "/api/v1/auth/me", authorization, Profile.class);
+        Profile profile = protectedCall(userCircuit, () -> get(users, "/api/v1/auth/me", authorization, Profile.class));
         if (profile.userId() == null || profile.roles() == null || profile.roles().stream().anyMatch(Objects::isNull)) {
             throw unavailable();
         }
@@ -60,7 +66,8 @@ public class UpstreamClients {
     }
 
     public Product product(UUID id, String authorization) {
-        Product product = get(products, "/api/v1/products/{id}", authorization, Product.class, id);
+        Product product = protectedCall(productCircuit,
+                () -> get(products, "/api/v1/products/{id}", authorization, Product.class, id));
         if (!id.equals(product.id()) || product.active() == null || product.stock() == null
                 || product.stock() < 0 || product.name() == null || product.name().length() > 150
                 || product.sku() == null || product.sku().length() > 50
@@ -73,13 +80,32 @@ public class UpstreamClients {
     }
 
     public boolean reserveInventory(UUID orderId, UUID actorId, String requestId, List<StockItem> items) {
-        return sendInventory(HttpMethod.PUT, "/api/v1/internal/stock-reservations/{id}", orderId, requestId,
-                new ReserveStock(actorId, items));
+        return protectedCall(productCircuit, () -> sendInventory(HttpMethod.PUT,
+                "/api/v1/internal/stock-reservations/{id}", orderId, requestId, new ReserveStock(actorId, items)));
     }
 
     public void releaseInventory(UUID orderId, UUID actorId, String requestId) {
-        sendInventory(HttpMethod.POST, "/api/v1/internal/stock-reservations/{id}/release", orderId, requestId,
-                new ReleaseStock(actorId));
+        protectedCall(productCircuit, () -> sendInventory(HttpMethod.POST,
+                "/api/v1/internal/stock-reservations/{id}/release", orderId, requestId, new ReleaseStock(actorId)));
+    }
+
+    private static CircuitBreaker circuit(String name) {
+        return CircuitBreaker.of(name, CircuitBreakerConfig.custom()
+                .slidingWindowSize(10)
+                .minimumNumberOfCalls(5)
+                .failureRateThreshold(50)
+                .waitDurationInOpenState(Duration.ofSeconds(10))
+                .ignoreException(error -> error instanceof ResponseStatusException status
+                        && status.getStatusCode().is4xxClientError())
+                .build());
+    }
+
+    private static <T> T protectedCall(CircuitBreaker circuit, Supplier<T> call) {
+        try {
+            return circuit.executeSupplier(call);
+        } catch (CallNotPermittedException exception) {
+            throw unavailable();
+        }
     }
 
     private boolean sendInventory(HttpMethod method, String path, UUID id, String requestId, Object body) {

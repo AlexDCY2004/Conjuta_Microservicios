@@ -37,6 +37,8 @@ Ejecuta `npm run build` y `npm run db:migrate` con las variables `DB_*` de la ba
 
 ## Tokens para pruebas locales
 
+El inicio de sesión devuelve `accessToken` y `refreshToken`. Envía `{"refreshToken":"..."}` a `POST /api/v1/auth/refresh` para renovar ambos valores y conserva el nuevo refresh token. Cada refresh token se consume una vez. Si se reutiliza uno consumido, se revoca su familia completa. La familia vence siete días después del login y `POST /api/v1/auth/logout` acepta el mismo cuerpo para revocarla. Aplica la migración de sesiones antes de iniciar esta versión.
+
 En PowerShell, desde `user-service`, arranca PostgreSQL y crea una base de pruebas la primera vez.
 
 ```powershell

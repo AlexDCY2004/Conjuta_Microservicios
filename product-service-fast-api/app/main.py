@@ -1,6 +1,7 @@
 from contextlib import (
     asynccontextmanager,
 )
+from logging import getLogger
 from re import fullmatch
 from uuid import uuid4
 
@@ -20,13 +21,15 @@ from app.db.seed import (
     seed_database,
 )
 
+logger = getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(
     app: FastAPI,
 ):
 
-    print("🚀 Iniciando Product Service...")
+    logger.info("Iniciando Product Service")
 
     # ========================================
     # Base de datos
@@ -52,7 +55,7 @@ async def lifespan(
         follow_redirects=False,
     )
 
-    print("✅ Product Service inicializado")
+    logger.info("Product Service inicializado")
 
     try:
 
@@ -62,7 +65,7 @@ async def lifespan(
 
         await app.state.user_service_client.aclose()
 
-        print("🛑 Product Service detenido")
+        logger.info("Product Service detenido")
 
 
 app = FastAPI(

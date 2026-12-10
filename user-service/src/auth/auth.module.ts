@@ -26,6 +26,7 @@ import {
 import {
   AuthService,
 } from './auth.service.js';
+import { RefreshSessionsService } from './refresh-sessions.service.js';
 
 import {
   JwtStrategy,
@@ -102,6 +103,7 @@ import {
   ],
 
   providers: [
+    RefreshSessionsService,
 
     AuthService,
 
