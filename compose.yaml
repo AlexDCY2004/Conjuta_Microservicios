@@ -5,6 +5,8 @@ services:
       POSTGRES_USER: user_app
       POSTGRES_PASSWORD: "${USER_DB_PASSWORD:-local-user-db-password-2026}"
       POSTGRES_DB: secure_shop_user_test
+    ports:
+      - "127.0.0.1:5433:5432"
     volumes:
       - user_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,6 +22,8 @@ services:
       POSTGRES_USER: product_user
       POSTGRES_PASSWORD: "${PRODUCT_DB_PASSWORD:-local-product-db-password-2026}"
       POSTGRES_DB: product_db
+    ports:
+      - "127.0.0.1:5434:5432"
     volumes:
       - product_data:/var/lib/postgresql/data
     healthcheck:
@@ -37,6 +41,8 @@ services:
       ORDER_DB_PASSWORD: "${ORDER_DB_PASSWORD:-local-order-app-password-2026}"
       ORDER_DB_MIGRATOR_PASSWORD: "${ORDER_DB_MIGRATOR_PASSWORD:-local-order-migrator-password-2026}"
       MYSQL_ROOT_PASSWORD: "${ORDER_DB_ROOT_PASSWORD:-local-order-root-password-2026}"
+    ports:
+      - "127.0.0.1:3307:3306"
     volumes:
       - orders_data:/var/lib/mysql
       - ./order-service/docker/bootstrap-accounts.sh:/docker-entrypoint-initdb.d/10-accounts.sh:ro
