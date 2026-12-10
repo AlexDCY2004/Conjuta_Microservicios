@@ -6,13 +6,19 @@ import { User } from '../user/entities/user.entity.js';
 
 async function seedTestUsers(): Promise<void> {
   const password = process.env.TEST_USER_PASSWORD;
+  const dbHost = process.env.DB_HOST ?? '';
+  const localDatabase = /^(localhost|127\.0\.0\.1|::1)$/.test(dbHost);
+  const explicitDockerTestDatabase =
+    process.env.ALLOW_DOCKER_TEST_SEED === 'true' &&
+    dbHost === 'user-db';
+
   if (
     process.env.NODE_ENV !== 'test' ||
-    !/^(localhost|127\.0\.0\.1|::1)$/.test(process.env.DB_HOST ?? '') ||
+    (!localDatabase && !explicitDockerTestDatabase) ||
     !process.env.DB_DATABASE?.endsWith('_test') ||
     !password || password.length < 12 || password.length > 128
   ) {
-    throw new Error('Usa NODE_ENV=test, una base local terminada en _test y TEST_USER_PASSWORD de 12 a 128 caracteres.');
+    throw new Error('Usa NODE_ENV=test, una base local o user-db terminada en _test y TEST_USER_PASSWORD de 12 a 128 caracteres.');
   }
 
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });

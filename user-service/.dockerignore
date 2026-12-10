@@ -1,0 +1,10 @@
+.env
+.env.*
+.git
+.idea
+.vscode
+coverage
+dist
+node_modules
+npm-debug.log*
+*.tsbuildinfo
