@@ -53,6 +53,20 @@ public class Order {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 16, nullable = false)
+    private InventoryStatus inventoryStatus;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 36)
+    private UUID inventoryActorId;
+
+    @Column(length = 64)
+    private String inventoryRequestId;
+
+    private LocalDateTime inventoryRetryAt;
+
     @OneToMany(mappedBy = "order", cascade = CascadeType.PERSIST)
     private List<OrderItem> items = new ArrayList<>();
 
@@ -71,6 +85,22 @@ public class Order {
         }
     }
 
+    void enqueueInventory(InventoryStatus next, UUID actorId, String requestId, LocalDateTime now) {
+        inventoryStatus = next;
+        inventoryActorId = actorId;
+        inventoryRequestId = requestId;
+        inventoryRetryAt = now;
+    }
+
+    void deferInventory(LocalDateTime retryAt) {
+        inventoryRetryAt = retryAt;
+    }
+
+    void finishInventory(InventoryStatus result) {
+        inventoryStatus = result;
+        inventoryRetryAt = null;
+    }
+
     void changeStatus(OrderStatus next, LocalDateTime now) {
         this.status = next;
         this.updatedAt = now;
@@ -83,5 +113,9 @@ public class Order {
     String observations() { return observations; }
     LocalDateTime createdAt() { return createdAt; }
     LocalDateTime updatedAt() { return updatedAt; }
+    InventoryStatus inventoryStatus() { return inventoryStatus; }
+    UUID inventoryActorId() { return inventoryActorId; }
+    String inventoryRequestId() { return inventoryRequestId; }
+    LocalDateTime inventoryRetryAt() { return inventoryRetryAt; }
     List<OrderItem> items() { return items; }
 }

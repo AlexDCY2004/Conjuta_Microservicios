@@ -69,4 +69,8 @@ class OrderAudit {
         this.userAgent = evidence.userAgent();
         this.createdAt = now;
     }
+
+    OrderRequestEvidence evidence() {
+        return new OrderRequestEvidence(requestId, clientIp, userAgent);
+    }
 }

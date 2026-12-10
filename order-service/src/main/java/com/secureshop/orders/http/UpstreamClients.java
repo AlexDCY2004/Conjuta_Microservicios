@@ -14,11 +14,13 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
@@ -26,10 +28,16 @@ public class UpstreamClients {
     private static final BigDecimal MAX_PRICE_EXCLUSIVE = new BigDecimal("100000000");
     private final RestClient users;
     private final RestClient products;
+    private final String inventoryToken;
 
     UpstreamClients(RestClient.Builder builder,
                     @Value("${integrations.users-url}") String usersUrl,
-                    @Value("${integrations.products-url}") String productsUrl) {
+                    @Value("${integrations.products-url}") String productsUrl,
+                    @Value("${integrations.inventory-token}") String inventoryToken) {
+        if (!inventoryToken.matches("[A-Za-z0-9._-]{32,128}")) {
+            throw new IllegalArgumentException("ORDER_INVENTORY_TOKEN debe tener entre 32 y 128 caracteres seguros");
+        }
+        this.inventoryToken = inventoryToken;
         var http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -62,6 +70,37 @@ public class UpstreamClients {
             throw unavailable();
         }
         return product;
+    }
+
+    public boolean reserveInventory(UUID orderId, UUID actorId, String requestId, List<StockItem> items) {
+        return sendInventory(HttpMethod.PUT, "/api/v1/internal/stock-reservations/{id}", orderId, requestId,
+                new ReserveStock(actorId, items));
+    }
+
+    public void releaseInventory(UUID orderId, UUID actorId, String requestId) {
+        sendInventory(HttpMethod.POST, "/api/v1/internal/stock-reservations/{id}/release", orderId, requestId,
+                new ReleaseStock(actorId));
+    }
+
+    private boolean sendInventory(HttpMethod method, String path, UUID id, String requestId, Object body) {
+        try {
+            var response = products.method(method).uri(path, id)
+                    .header("X-Order-Inventory-Token", inventoryToken)
+                    .header(RequestIds.HEADER, requestId)
+                    .body(body)
+                    .retrieve().toBodilessEntity();
+            if (response.getStatusCode().value() != 204) {
+                throw unavailable();
+            }
+            return true;
+        } catch (RestClientResponseException exception) {
+            if (method == HttpMethod.PUT && exception.getStatusCode().value() == HttpStatus.CONFLICT.value()) {
+                return false;
+            }
+            throw unavailable();
+        } catch (RestClientException exception) {
+            throw unavailable();
+        }
     }
 
     private <T> T get(RestClient client, String path, String authorization, Class<T> type, Object... parameters) {
@@ -102,4 +141,8 @@ public class UpstreamClients {
     public record Product(UUID id, String sku, @JsonProperty("nombre") String name,
                           @JsonProperty("precio_venta") BigDecimal price, Integer stock,
                           @JsonProperty("estado") Boolean active) {}
+
+    public record StockItem(UUID productId, int quantity) {}
+    record ReserveStock(UUID actorId, List<StockItem> items) {}
+    record ReleaseStock(UUID actorId) {}
 }

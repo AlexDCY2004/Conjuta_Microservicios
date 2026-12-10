@@ -14,10 +14,16 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.secureshop.orders.order.InventoryWorkflow;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
@@ -37,7 +43,9 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
         "spring.datasource.url=jdbc:h2:mem:orders_test;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa",
         "spring.datasource.password=",
-        "spring.flyway.locations=classpath:db/migration"
+        "spring.flyway.locations=classpath:db/migration",
+        "integrations.inventory-token=integration-test-only-0000000000",
+        "inventory.retry-scan-delay-ms=3600000"
 })
 @AutoConfigureMockMvc
 class OrderIntegrationTest {
@@ -50,11 +58,15 @@ class OrderIntegrationTest {
     private static final String INACTIVE = "55555555-5555-4555-8555-555555555555";
     private static final String MISSING = "66666666-6666-4666-8666-666666666666";
     private static final ConcurrentLinkedQueue<String> PRODUCT_CALLS = new ConcurrentLinkedQueue<>();
+    private static final Map<String, String> RESERVATIONS = new ConcurrentHashMap<>();
+    private static final AtomicInteger LOST_RESERVE_CALLS = new AtomicInteger();
+    private static final AtomicInteger LOST_RELEASE_CALLS = new AtomicInteger();
     private static final HttpServer UPSTREAM = startUpstream();
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate db;
+    @Autowired InventoryWorkflow inventory;
 
     @DynamicPropertySource
     static void integrations(DynamicPropertyRegistry registry) {
@@ -80,6 +92,7 @@ class OrderIntegrationTest {
                 .andExpect(header().string(REQUEST_ID, "order-create-1"))
                 .andExpect(jsonPath("$.userId").value(CUSTOMER))
                 .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.inventoryStatus").value("RESERVED"))
                 .andExpect(jsonPath("$.total").value(63.75))
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.items[0].quantity").value(5))
@@ -99,7 +112,8 @@ class OrderIntegrationTest {
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
         mvc.perform(withToken(post(detail + "/cancel"), "customer-one").header(REQUEST_ID, "order-cancel-1"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CANCELLED"));
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.inventoryStatus").value("RELEASED"));
         mvc.perform(changeStatus(detail, "operator", "COMPLETED")).andExpect(status().isConflict());
 
         assertThat(db.queryForList("""
@@ -107,6 +121,51 @@ class OrderIntegrationTest {
                 """, String.class, id)).containsExactly("order-create-1", "order-confirm-1", "order-cancel-1");
         assertThat(db.queryForObject("SELECT actor_id FROM order_audit WHERE request_id = ?",
                 String.class, "order-confirm-1")).isEqualTo(OPERATOR);
+    }
+
+    @Test
+    void reconcilesStockAfterAnInterruptedReservationAndRelease() throws Exception {
+        var created = mvc.perform(orderRequest(items(PRODUCT, 3)).header(REQUEST_ID, "lost-reserve"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.inventoryStatus").value("RESERVING"))
+                .andReturn();
+        String id = json.readTree(created.getResponse().getContentAsByteArray()).get("id").asText();
+        assertThat(RESERVATIONS.get(id)).isEqualTo("RESERVED");
+        String detail = ORDERS + "/" + id;
+        mvc.perform(changeStatus(detail, "operator", "CONFIRMED")).andExpect(status().isConflict());
+        makeRetryDue(id);
+        inventory.retryPending();
+        mvc.perform(withToken(get(detail), "customer-one"))
+                .andExpect(jsonPath("$.inventoryStatus").value("RESERVED"));
+        assertThat(LOST_RESERVE_CALLS.get()).isEqualTo(2);
+
+        mvc.perform(withToken(post(detail + "/cancel"), "customer-one").header(REQUEST_ID, "lost-release"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.inventoryStatus").value("RELEASING"));
+        assertThat(RESERVATIONS.get(id)).isEqualTo("RELEASED");
+        makeRetryDue(id);
+        inventory.retryPending();
+        mvc.perform(withToken(get(detail), "customer-one"))
+                .andExpect(jsonPath("$.inventoryStatus").value("RELEASED"));
+        assertThat(LOST_RELEASE_CALLS.get()).isEqualTo(2);
+    }
+
+    @Test
+    void recordsAnOrderCancelledWhenTheCatalogRejectsTheReservation() throws Exception {
+        var result = mvc.perform(orderRequest(items(PRODUCT, 1)).header(REQUEST_ID, "no-stock-at-reserve"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.inventoryStatus").value("REJECTED"))
+                .andReturn();
+        String id = json.readTree(result.getResponse().getContentAsByteArray()).get("id").asText();
+        assertThat(db.queryForList("SELECT event FROM order_audit WHERE order_id = ? ORDER BY created_at",
+                String.class, id)).containsExactly("ORDER_CREATED", "ORDER_CANCELLED");
+    }
+
+    private void makeRetryDue(String orderId) {
+        db.update("UPDATE orders SET inventory_retry_at = ? WHERE id = ?",
+                LocalDateTime.now(ZoneOffset.UTC).minusSeconds(1), orderId);
     }
 
     @Test
@@ -205,6 +264,35 @@ class OrderIntegrationTest {
                             {"id":"%s","sku":"TEST","nombre":"Producto de prueba","precio_venta":"12.75","stock":10,"estado":%s}
                             """.formatted(id, !id.equals(INACTIVE)));
                 }
+            });
+            server.createContext("/api/v1/internal/stock-reservations/", exchange -> {
+                if (!"integration-test-only-0000000000".equals(
+                        exchange.getRequestHeaders().getFirst("X-Order-Inventory-Token"))) {
+                    respond(exchange, 403, "{}");
+                    return;
+                }
+                String requestId = exchange.getRequestHeaders().getFirst(REQUEST_ID);
+                String[] path = exchange.getRequestURI().getPath().split("/");
+                String id = path[5];
+                if (exchange.getRequestMethod().equals("PUT")) {
+                    if ("no-stock-at-reserve".equals(requestId)) {
+                        respond(exchange, 409, "{}");
+                        return;
+                    }
+                    RESERVATIONS.putIfAbsent(id, "RESERVED");
+                    if ("lost-reserve".equals(requestId) && LOST_RESERVE_CALLS.incrementAndGet() == 1) {
+                        respond(exchange, 503, "{}");
+                        return;
+                    }
+                } else {
+                    RESERVATIONS.put(id, "RELEASED");
+                    if ("lost-release".equals(requestId) && LOST_RELEASE_CALLS.incrementAndGet() == 1) {
+                        respond(exchange, 503, "{}");
+                        return;
+                    }
+                }
+                exchange.sendResponseHeaders(204, -1);
+                exchange.close();
             });
             server.start();
             return server;

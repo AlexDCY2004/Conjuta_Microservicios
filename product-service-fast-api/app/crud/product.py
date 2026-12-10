@@ -1,4 +1,3 @@
-from datetime import datetime
 from datetime import datetime, timezone
 
 from uuid import UUID
@@ -44,17 +43,17 @@ def update_product(
     db: Session, db_obj: Product, obj_in: ProductUpdate, actor_id: UUID, request_id: str
 ) -> Product:
     changes = obj_in.model_dump(exclude_unset=True)
-    _apply_audited_changes(db, db_obj, changes, actor_id, request_id)
+    apply_audited_changes(db, db_obj, changes, actor_id, request_id)
     return db_obj
 
 
 def delete_product(db: Session, db_obj: Product, actor_id: UUID, request_id: str) -> Product:
     changes = {"estado": False, "fecha_eliminacion": datetime.now(timezone.utc)}
-    _apply_audited_changes(db, db_obj, changes, actor_id, request_id)
+    apply_audited_changes(db, db_obj, changes, actor_id, request_id)
     return db_obj
 
 
-def _apply_audited_changes(
+def apply_audited_changes(
     db: Session, product: Product, changes: dict, actor_id: UUID, request_id: str
 ) -> None:
     if not changes:

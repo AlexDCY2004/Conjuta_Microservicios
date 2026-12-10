@@ -218,6 +218,10 @@ La documentación interactiva se habilita con `ENABLE_DOCS=true` para desarrollo
 
 Las actualizaciones y bajas de productos guardan en `product_audit` el usuario, el campo, los valores anterior y nuevo y `X-Request-Id`. El rol de ejecución de producción debe ser distinto al propietario de las migraciones. Dale permiso de inserción en `product_audit`, además de lectura para las columnas devueltas por la inserción. PostgreSQL rechaza cambios y borrados en los registros de auditoría.
 
+## Reservas de Pedidos
+
+Configura el mismo secreto `ORDER_INVENTORY_TOKEN` en Producto y Pedidos. La API interna queda deshabilitada en Producto cuando falta ese valor. Las rutas de inventario usan el encabezado `X-Order-Inventory-Token` y deben quedar accesibles solo desde la red interna. Conserva las filas de `stock_reservations`, ya que el ID de pedido permite reconocer reintentos y evitar un segundo movimiento de stock.
+
 Resultado esperado:
 
 ```text

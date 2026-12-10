@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,10 +29,12 @@ public class OrderController {
 
     private final OrderCheckout checkout;
     private final OrderService orders;
+    private final InventoryWorkflow inventory;
 
-    OrderController(OrderCheckout checkout, OrderService orders) {
+    OrderController(OrderCheckout checkout, OrderService orders, InventoryWorkflow inventory) {
         this.checkout = checkout;
         this.orders = orders;
+        this.inventory = inventory;
     }
 
     @PostMapping
@@ -41,7 +44,14 @@ public class OrderController {
                                            HttpServletRequest request) {
         var items = checkout.loadItems(input, authorization);
         var order = orders.create(actor, input.observations(), items, OrderRequestEvidence.from(request));
-        return ResponseEntity.created(URI.create(PATH + "/" + order.id())).body(order);
+        inventory.reconcile(order.id());
+        var result = orders.get(actor, order.id());
+        var status = switch (result.inventoryStatus()) {
+            case REJECTED -> HttpStatus.CONFLICT;
+            case RESERVING -> HttpStatus.ACCEPTED;
+            default -> HttpStatus.CREATED;
+        };
+        return ResponseEntity.status(status).location(URI.create(PATH + "/" + order.id())).body(result);
     }
 
     @GetMapping
@@ -57,13 +67,24 @@ public class OrderController {
     }
 
     @PostMapping("/{id}/cancel")
-    OrderApi.Detail cancel(@AuthenticationPrincipal Actor actor, @PathVariable UUID id, HttpServletRequest request) {
-        return orders.cancel(actor, id, OrderRequestEvidence.from(request));
+    ResponseEntity<OrderApi.Detail> cancel(@AuthenticationPrincipal Actor actor, @PathVariable UUID id,
+                                           HttpServletRequest request) {
+        return finishTransition(actor, orders.cancel(actor, id, OrderRequestEvidence.from(request)));
     }
 
     @PatchMapping("/{id}/status")
-    OrderApi.Detail status(@AuthenticationPrincipal Actor actor, @PathVariable UUID id,
-                           @Valid @RequestBody OrderApi.ChangeStatus input, HttpServletRequest request) {
-        return orders.updateStatus(actor, id, input.status(), OrderRequestEvidence.from(request));
+    ResponseEntity<OrderApi.Detail> status(@AuthenticationPrincipal Actor actor, @PathVariable UUID id,
+                                           @Valid @RequestBody OrderApi.ChangeStatus input, HttpServletRequest request) {
+        return finishTransition(actor, orders.updateStatus(actor, id, input.status(), OrderRequestEvidence.from(request)));
+    }
+
+    private ResponseEntity<OrderApi.Detail> finishTransition(Actor actor, OrderApi.Detail order) {
+        if (order.inventoryStatus() != InventoryStatus.RELEASING) {
+            return ResponseEntity.ok(order);
+        }
+        inventory.reconcile(order.id());
+        var result = orders.get(actor, order.id());
+        var status = result.inventoryStatus() == InventoryStatus.RELEASING ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(result);
     }
 }

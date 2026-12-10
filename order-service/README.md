@@ -4,9 +4,10 @@ Pedidos usa Java 17, Spring Boot y MySQL 8.4. Flyway crea `orders`, `order_items
 
 ## Ejecutar en local
 
-Desde `order-service`, con Java 17, Maven, Docker y los servicios Usuario y Producto disponibles:
+Desde `order-service`, con Java 17, Maven y Docker. Configura el mismo `ORDER_INVENTORY_TOKEN` en los procesos de Pedidos y Producto antes de arrancarlos y aplica `python -m alembic upgrade head` en Producto.
 
 ```powershell
+$env:ORDER_INVENTORY_TOKEN = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
 $env:ORDER_DB_PASSWORD = [Guid]::NewGuid().ToString('N')
 $env:ORDER_DB_ROOT_PASSWORD = [Guid]::NewGuid().ToString('N')
 docker compose up -d --wait
@@ -40,7 +41,9 @@ Ejemplo de cuerpo para crear un pedido. Sustituye el UUID por un producto activo
 }
 ```
 
-Pedidos lee el nombre, SKU, precio y stock de Producto con el token del cliente. Consolida cantidades repetidas, conserva el precio de compra y calcula el total. El alta consulta el stock disponible. La reserva o el descuento de unidades requiere una operación adicional en Producto.
+Pedidos lee el catálogo con el token del cliente, consolida cantidades repetidas, conserva el precio de compra y calcula el total. Producto descuenta todas las unidades en una sola transacción al reservar y las devuelve al cancelar. Un pedido completado conserva el descuento. La clave de servicio autentica únicamente la reserva y la devolución en la API interna de Producto. En despliegue, mantenla en el gestor de secretos y limita esas rutas a la red de servicios.
+
+Si Producto confirma la reserva, el alta devuelve `201` con `inventoryStatus: "RESERVED"`. Si el stock cambió desde la consulta, puede devolver `409` con un pedido cancelado y `inventoryStatus: "REJECTED"`. Una reserva o devolución pendiente devuelve `202`, con estado `RESERVING` o `RELEASING`. Consulta el pedido por ID para ver el resultado. Pedidos guarda el trabajo pendiente y reintenta por ID de pedido, sin descontar o devolver dos veces. Los pedidos anteriores a esta migración muestran `UNTRACKED` y conservan su flujo previo.
 
 El estado inicial es `PENDING`. Puede pasar a `CONFIRMED` o `CANCELLED`, y un pedido `CONFIRMED` puede pasar a `COMPLETED` o `CANCELLED`. La creación y las transiciones registran el actor y `X-Request-Id` en la misma transacción que el pedido.
 

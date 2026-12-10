@@ -39,3 +39,4 @@ logging:
 integrations:
   users-url: ${USER_SERVICE_URL:http://127.0.0.1:3001}
   products-url: ${PRODUCT_SERVICE_URL:http://127.0.0.1:8000}
+  inventory-token: ${ORDER_INVENTORY_TOKEN}
