@@ -97,7 +97,7 @@ export class AuthService
 
     if (
       !user ||
-      !validPassword
+      !(await this.usersService.recordLoginAttempt(user.id, hash, validPassword))
     ) {
 
       throw new UnauthorizedException(

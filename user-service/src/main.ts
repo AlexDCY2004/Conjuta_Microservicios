@@ -219,9 +219,11 @@ async function bootstrap() {
       'PORT',
     ) ?? 3001;
 
-  await app.listen(
-    port,
-  );
+  if (nodeEnv === 'test') {
+    await app.listen(port, '127.0.0.1');
+  } else {
+    await app.listen(port);
+  }
 
   console.log(
     `User Service: http://localhost:${port}/api/v1`,

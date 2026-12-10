@@ -1,10 +1,12 @@
 from contextlib import (
     asynccontextmanager,
 )
+from re import fullmatch
+from uuid import uuid4
 
 import httpx
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from app.api.v1.api import (
     api_router,
@@ -12,10 +14,6 @@ from app.api.v1.api import (
 
 from app.core.config import (
     settings,
-)
-
-from app.db.init_db import (
-    init_db,
 )
 
 from app.db.seed import (
@@ -33,8 +31,6 @@ async def lifespan(
     # ========================================
     # Base de datos
     # ========================================
-
-    init_db()
 
     if settings.ENABLE_SEED:
 
@@ -73,8 +69,20 @@ app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description=("Microservicio de gestión " "de productos y categorías"),
+    openapi_url="/openapi.json" if settings.ENABLE_DOCS else None,
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def assign_request_id(request: Request, call_next):
+    received = request.headers.get("X-Request-Id", "")
+    request_id = received if fullmatch(r"[A-Za-z0-9._-]{1,64}", received) else str(uuid4())
+    request.state.request_id = request_id
+
+    response = await call_next(request)
+    response.headers["X-Request-Id"] = request_id
+    return response
 
 
 # ============================================

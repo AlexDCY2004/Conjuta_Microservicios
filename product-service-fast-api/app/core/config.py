@@ -9,6 +9,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     ENABLE_SEED: bool = False
+    ENABLE_DOCS: bool = False
 
     # ==========================================
     # PostgreSQL

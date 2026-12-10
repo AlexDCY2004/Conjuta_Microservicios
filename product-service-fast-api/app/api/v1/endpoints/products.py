@@ -5,6 +5,7 @@ from fastapi import (
     Depends,
     HTTPException,
     Query,
+    Request,
     status,
 )
 from sqlalchemy.exc import IntegrityError
@@ -151,23 +152,23 @@ def get_product_endpoint(
     response_model=ProductRead,
 )
 def update_product_endpoint(
+    request: Request,
     product_id: UUID,
     payload: ProductUpdate,
-    _current_user: AuthenticatedUser = Depends(require_roles(*PRODUCT_WRITE_ROLES)),
+    current_user: AuthenticatedUser = Depends(require_roles(*PRODUCT_WRITE_ROLES)),
     db: Session = Depends(get_db),
 ):
-    product = get_product(db, product_id)
-
-    if product is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Producto no encontrado",
-        )
-
     try:
-        return update_product(db, product, payload)
+        with db.begin():
+            product = get_product(db, product_id, for_update=True)
+            if product is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Producto no encontrado",
+                )
+
+            return update_product(db, product, payload, current_user.userId, request.state.request_id)
     except IntegrityError:
-        db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=(
@@ -195,16 +196,17 @@ def update_product_endpoint(
     description="Realiza la eliminación lógica de un producto. Requiere rol ADMIN.",
 )
 def delete_product_endpoint(
+    request: Request,
     product_id: UUID,
-    _current_user: AuthenticatedUser = Depends(require_roles(*ADMIN_ONLY)),
+    current_user: AuthenticatedUser = Depends(require_roles(*ADMIN_ONLY)),
     db: Session = Depends(get_db),
 ):
-    product = get_product(db, product_id)
+    with db.begin():
+        product = get_product(db, product_id, for_update=True)
+        if product is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Producto no encontrado",
+            )
 
-    if product is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Producto no encontrado",
-        )
-
-    return delete_product(db, product)
+        return delete_product(db, product, current_user.userId, request.state.request_id)

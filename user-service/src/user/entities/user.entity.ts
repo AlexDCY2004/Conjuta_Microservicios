@@ -93,6 +93,24 @@ export class User {
   })
   passwordHash!: string;
 
+  @Exclude()
+  @Column({
+    name: 'failed_attempts',
+    type: 'integer',
+    default: 0,
+    select: false,
+  })
+  failedAttempts!: number;
+
+  @Exclude()
+  @Column({
+    name: 'locked_until',
+    type: 'timestamptz',
+    nullable: true,
+    select: false,
+  })
+  lockedUntil!: Date | null;
+
   @Column({
     type: 'boolean',
     default: true,
