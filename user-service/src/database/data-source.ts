@@ -64,6 +64,11 @@ export default new DataSource({
       'DB_DATABASE',
     ),
 
+  ssl:
+    process.env.DB_SSL === 'true'
+      ? { rejectUnauthorized: true }
+      : false,
+
   entities: [
     User,
     Role,

@@ -31,7 +31,51 @@
 $ npm install
 ```
 
-## Compile and run the project
+## Migraciones de Usuario
+
+Ejecuta `npm run build` y `npm run db:migrate` con las variables `DB_*` de la base de destino antes de arrancar el servicio. Para una base creada por la antigua sincronización automática, comprueba primero que sus tablas, índices y restricciones coincidan con la migración `InitialSchema1793244162991`. Si coincide y esa migración aún no está registrada, ejecuta `npm run db:baseline` una vez antes de `npm run db:migrate`.
+
+## Tokens para pruebas locales
+
+El inicio de sesión devuelve `accessToken` y `refreshToken`. Envía `{"refreshToken":"..."}` a `POST /api/v1/auth/refresh` para renovar ambos valores y conserva el nuevo refresh token. Cada refresh token se consume una vez. Si se reutiliza uno consumido, se revoca su familia completa. La familia vence siete días después del login y `POST /api/v1/auth/logout` acepta el mismo cuerpo para revocarla. Aplica la migración de sesiones antes de iniciar esta versión.
+
+En PowerShell, desde `user-service`, arranca PostgreSQL y crea una base de pruebas la primera vez.
+
+```powershell
+docker compose up -d
+docker compose exec -T postgres createdb -U user_app secure_shop_user_test
+$env:NODE_ENV = 'test'
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '5432'
+$env:DB_USERNAME = 'user_app'
+$env:DB_PASSWORD = 'user_app_password'
+$env:DB_DATABASE = 'secure_shop_user_test'
+$env:JWT_SECRET = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$env:TEST_USER_PASSWORD = node -p "require('node:crypto').randomBytes(18).toString('hex')"
+npm ci
+npm run build
+npm run db:migrate
+npm run seed:test
+$env:TEST_USER_PASSWORD
+npm run start:prod
+```
+
+Conserva la contraseña local que imprime el bloque. El siguiente bloque inicia sesión con cada cuenta y obtiene sus JWT. Usa la misma contraseña en el segundo terminal.
+
+```powershell
+$pruebaPassword = Read-Host 'Contraseña de las cuentas de prueba'
+$tokens = @{}
+foreach ($rol in 'admin', 'operador', 'cliente') {
+  $login = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:3001/api/v1/auth/login' `
+    -ContentType 'application/json' -Body (@{ identifier = "prueba_$rol"; password = $pruebaPassword } | ConvertTo-Json)
+  $tokens[$rol] = $login.accessToken
+}
+$tokens
+```
+
+En Postman, pega un token en **Authorization → Bearer Token**. Vence a los 15 minutos con la configuración predeterminada. Repite el login para obtener uno nuevo.
+
+## Comandos de ejecución
 
 ```bash
 # development

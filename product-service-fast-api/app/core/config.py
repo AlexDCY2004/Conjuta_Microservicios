@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import (
     BaseSettings,
     SettingsConfigDict,
@@ -9,6 +10,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     API_V1_STR: str = "/api/v1"
     ENABLE_SEED: bool = False
+    ENABLE_DOCS: bool = False
+    ORDER_INVENTORY_TOKEN: str | None = Field(default=None, min_length=32, repr=False)
 
     # ==========================================
     # PostgreSQL

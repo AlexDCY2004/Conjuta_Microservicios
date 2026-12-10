@@ -30,6 +30,8 @@ import type {
   JwtPayload,
 } from './interfaces/jwt-payload/jwt-payload.interface.js';
 
+import { RefreshSessionsService } from './refresh-sessions.service.js';
+
 @Injectable()
 export class AuthService
   implements OnModuleInit {
@@ -47,6 +49,7 @@ export class AuthService
 
     private readonly configService:
       ConfigService,
+    private readonly sessions: RefreshSessionsService,
   ) {}
 
   async onModuleInit():
@@ -97,7 +100,7 @@ export class AuthService
 
     if (
       !user ||
-      !validPassword
+      !(await this.usersService.recordLoginAttempt(user.id, hash, validPassword))
     ) {
 
       throw new UnauthorizedException(
@@ -113,69 +116,39 @@ export class AuthService
      *
      * NO almacena roles.
      */
-    const payload:
-      JwtPayload = {
+    return this.issue(user.id, () => this.sessions.start(user.id));
+  }
 
-      sub:
-        user.id,
+  async refresh(raw: string) {
+    const session = await this.sessions.rotate(raw);
+    if (!session) throw new UnauthorizedException('Refresh token inválido');
+    return this.issue(session.userId, () => Promise.resolve(session.refreshToken));
+  }
 
-      username:
-        user.username,
+  logout(raw: string) {
+    return this.sessions.revoke(raw);
+  }
 
-      typ:
-        'access',
-    };
+  private async issue(userId: string, refresh: () => Promise<string>) {
+    const user = await this.usersService.findActiveWithRoles(userId);
+    if (!user) throw new UnauthorizedException('Usuario no autorizado');
 
-    const accessToken =
-      await this.jwtService
-        .signAsync(
-          payload,
-        );
-
-    /*
-     * Los roles que retornamos al cliente
-     * también salen de PostgreSQL.
-     */
-    const currentUser =
-      await this.usersService
-        .findActiveWithRoles(
-          user.id,
-        );
-
-    const roles =
-    currentUser?.userRoles
-    ?.filter((userRole) => userRole.role?.estado)
-    .map((userRole) => userRole.role.rol) ?? [];
+    const payload: JwtPayload = { sub: user.id, username: user.username, typ: 'access' };
+    const accessToken = await this.jwtService.signAsync(payload);
+    const roles = user.userRoles
+      ?.filter((assignment) => assignment.role?.estado)
+      .map((assignment) => assignment.role.rol) ?? [];
 
     return {
-
       accessToken,
-
-      tokenType:
-        'Bearer',
-
-      expiresIn:
-        this.configService
-          .get<number>(
-            'JWT_EXPIRES_IN_SECONDS',
-          ) ?? 900,
-
+      refreshToken: await refresh(),
+      tokenType: 'Bearer',
+      expiresIn: this.configService.get<number>('JWT_EXPIRES_IN_SECONDS') ?? 900,
       user: {
-
-        id:
-          user.id,
-
-        username:
-          user.username,
-
-        email:
-          user.email,
-
-        roles: [
-          ...new Set(
-            roles,
-          ),
-        ],
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        roles: [...new Set(roles)],
       },
     };
   }

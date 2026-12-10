@@ -131,15 +131,7 @@ export class JwtStrategy
     const roles =
       user.userRoles
         ?.filter(
-          (userRole) =>
-            userRole.role.estado &&
-            userRole.role !==
-              undefined &&
-
-            userRole.role !==
-              null &&
-
-            userRole.role.estado,
+          (userRole) => userRole.role?.estado,
         )
 
         .map(

@@ -1,0 +1,20 @@
+Newman 6.2.3
+Conjunta Microservicios - Pruebas separadas por rol
+
+Sub-folder Operador no puede listar usuarios
+  GET http://127.0.0.1:13001/api/v1/users?page=1&limit=20 [403 Forbidden, 1.21kB, 96ms]
+  Pass  Operador no puede listar usuarios (403)
+
+Sub-folder Admin puede consultar usuarios y roles
+  GET http://127.0.0.1:13001/api/v1/users?page=1&limit=20 [200 OK, 3.24kB, 497ms]
+  Pass  Admin puede consultar usuarios
+
+----------------------------------------------------------------------
+|                         |            executed |             failed |
+--------------------------+---------------------+---------------------
+|              iterations |                   1 |                   0 |
+|                requests |                  36 |                   0 |
+|            test-scripts |                  36 |                   0 |
+|      prerequest-scripts |                   2 |                   0 |
+|              assertions |                  46 |                   0 |
+----------------------------------------------------------------------

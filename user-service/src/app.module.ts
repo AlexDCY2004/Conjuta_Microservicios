@@ -37,7 +37,7 @@ import { RolesGuard } from './auth/guards/roles/roles.guard.js';
          * nunca modificar automáticamente
          * el esquema.
          */
-        synchronize: true,
+        synchronize: false,
         retryAttempts: 5,
         retryDelay: 2000,
         logging: ['error'],

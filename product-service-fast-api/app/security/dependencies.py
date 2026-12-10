@@ -89,16 +89,10 @@ async def get_current_user(
         .user_service_client
     )
 
-    request_id = (
-        request.headers.get(
-            "X-Request-Id"
-        )
-    )
-
     return await validate_user_token(
         client=client,
         token=credentials.credentials,
-        request_id=request_id,
+        request_id=request.state.request_id,
     )
 
 

@@ -1,0 +1,686 @@
+{
+  "info": {
+    "name": "SecureShop · Pruebas independientes",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Abre cualquier solicitud y pulsa Send. Cada pestaña obtiene su propio acceso de prueba y prepara sus datos si los necesita. Usa el entorno Docker local secureshop-demo en los puertos 13001, 18002 y 18003. Los casos de creación, consulta cuando aún no hay pedidos y cancelación pueden generar pedidos de demostración. Los resultados de cada pestaña aparecen en Test Results."
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const cases = {",
+          "  \"Admin lista usuarios · 200\": {",
+          "    \"role\": \"admin\"",
+          "  },",
+          "  \"Operador intenta listar usuarios · 403\": {",
+          "    \"role\": \"operador\"",
+          "  },",
+          "  \"Admin lista roles · 200\": {",
+          "    \"role\": \"admin\"",
+          "  },",
+          "  \"Cliente lista el catálogo · 200\": {",
+          "    \"role\": \"cliente\"",
+          "  },",
+          "  \"Cliente consulta precio y stock · 200\": {",
+          "    \"role\": \"cliente\",",
+          "    \"setup\": \"product\"",
+          "  },",
+          "  \"Cliente crea un pedido · 201\": {",
+          "    \"role\": \"cliente\",",
+          "    \"setup\": \"product\"",
+          "  },",
+          "  \"Cliente lista sus pedidos · 200\": {",
+          "    \"role\": \"cliente\"",
+          "  },",
+          "  \"Cliente consulta un pedido con sus ítems · 200\": {",
+          "    \"role\": \"cliente\",",
+          "    \"setup\": \"detail\"",
+          "  },",
+          "  \"Cantidad cero en un pedido · 400\": {",
+          "    \"role\": \"cliente\",",
+          "    \"setup\": \"product\"",
+          "  },",
+          "  \"Consultar pedidos sin token · 401\": {},",
+          "  \"Operador intenta crear un pedido · 403\": {",
+          "    \"role\": \"operador\",",
+          "    \"setup\": \"product\"",
+          "  },",
+          "  \"Cliente cancela un pedido y recupera stock · 200\": {",
+          "    \"role\": \"cliente\",",
+          "    \"setup\": \"cancel\"",
+          "  }",
+          "};",
+          "",
+          "const orderPath = '/api/v1/orders';",
+          "const fixtureNote = 'Pedido auxiliar de esta colección Postman';",
+          "",
+          "function base(key) {",
+          "  return pm.variables.get(key).replace(/\\/$/, '');",
+          "}",
+          "",
+          "async function checkedRequest(method, url, statuses, operation, token, data) {",
+          "  const options = { method, url, header: { Accept: 'application/json' } };",
+          "  if (token) options.header.Authorization = 'Bearer ' + token;",
+          "  if (data !== undefined) {",
+          "    options.header['Content-Type'] = 'application/json';",
+          "    options.body = { mode: 'raw', raw: JSON.stringify(data) };",
+          "  }",
+          "  const response = await new Promise((resolve, reject) => {",
+          "    pm.sendRequest(options, (error, result) => error ? reject(error) : resolve(result));",
+          "  });",
+          "  if (!statuses.includes(response.code)) throw new Error(operation + ' devolvió HTTP ' + response.code);",
+          "  return response.json();",
+          "}",
+          "",
+          "async function login(role) {",
+          "  const userUrl = base('userBaseUrl');",
+          "  const identifier = pm.variables.get(role + 'Identifier');",
+          "  const key = '_secureshopDemoSession_' + role;",
+          "  const saved = pm.collectionVariables.get(key);",
+          "  const session = saved ? JSON.parse(saved) : null;",
+          "  if (session && session.userUrl === userUrl && session.identifier === identifier && Date.now() < session.until) {",
+          "    return session.accessToken;",
+          "  }",
+          "  const credentials = { identifier, password: pm.variables.get('rolePassword') };",
+          "  const result = await checkedRequest('POST', userUrl + '/api/v1/auth/login', [200], 'Login de ' + role, null, credentials);",
+          "  if (!result.accessToken) throw new Error('Usuario no devolvió accessToken para ' + role);",
+          "  const ttl = Math.max(0, (Number(result.expiresIn) || 900) - 30);",
+          "  pm.collectionVariables.set(key, JSON.stringify({ userUrl, identifier, until: Date.now() + ttl * 1000, accessToken: result.accessToken }));",
+          "  return result.accessToken;",
+          "}",
+          "",
+          "async function lookupProduct(token) {",
+          "  const sku = pm.variables.get('demoSku');",
+          "  const products = await checkedRequest('GET', base('productBaseUrl') + '/api/v1/products/?page=1&limit=100',",
+          "    [200], 'Consulta del catálogo', token);",
+          "  const product = products.find(entry => entry.sku === sku);",
+          "  if (!product) throw new Error('El catálogo de prueba no contiene ' + sku);",
+          "  pm.variables.set('demoProductId', product.id);",
+          "  pm.variables.set('demoPriceCents', Math.round(Number(product.precio_venta) * 100));",
+          "  pm.variables.set('demoStockBefore', product.stock);",
+          "  return product;",
+          "}",
+          "",
+          "async function createFixture(token, product) {",
+          "  return checkedRequest('POST', base('orderBaseUrl') + orderPath, [201, 202], 'Creación del pedido auxiliar', token, {",
+          "    items: [{ productId: product.id, quantity: 1 }],",
+          "    observations: fixtureNote",
+          "  });",
+          "}",
+          "",
+          "async function findOrCreateOrder(token) {",
+          "  const ordersUrl = base('orderBaseUrl') + orderPath;",
+          "  const page = await checkedRequest('GET', ordersUrl + '?page=0&size=1', [200], 'Consulta de pedidos del cliente', token);",
+          "  if (page.content.length > 0) return page.content[0];",
+          "  return createFixture(token, await lookupProduct(token));",
+          "}",
+          "",
+          "async function prepare() {",
+          "  try {",
+          "    const testCase = cases[pm.info.requestName];",
+          "    if (!testCase) throw new Error('No se encontró la configuración de esta pestaña');",
+          "    if (testCase.role) {",
+          "      const token = await login(testCase.role);",
+          "      pm.variables.set('demoRequestToken', token);",
+          "      if (testCase.setup === 'product') await lookupProduct(token);",
+          "      if (testCase.setup === 'detail') {",
+          "        const order = await findOrCreateOrder(token);",
+          "        pm.variables.set('demoOrderId', order.id);",
+          "      }",
+          "      if (testCase.setup === 'cancel') {",
+          "        const order = await createFixture(token, await lookupProduct(token));",
+          "        pm.variables.set('demoOrderId', order.id);",
+          "      }",
+          "    }",
+          "  } catch (error) {",
+          "    pm.test('Preparación de esta pestaña', () => { throw error; });",
+          "    pm.execution.skipRequest();",
+          "  }",
+          "}",
+          "",
+          "prepare();"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "userBaseUrl",
+      "value": "http://127.0.0.1:13001"
+    },
+    {
+      "key": "productBaseUrl",
+      "value": "http://127.0.0.1:18002"
+    },
+    {
+      "key": "orderBaseUrl",
+      "value": "http://127.0.0.1:18003"
+    },
+    {
+      "key": "adminIdentifier",
+      "value": "prueba_admin"
+    },
+    {
+      "key": "operadorIdentifier",
+      "value": "prueba_operador"
+    },
+    {
+      "key": "clienteIdentifier",
+      "value": "prueba_cliente"
+    },
+    {
+      "key": "rolePassword",
+      "value": "LocalTestPassword2026!"
+    },
+    {
+      "key": "demoSku",
+      "value": "PROD-002"
+    }
+  ],
+  "item": [
+    {
+      "name": "Usuarios",
+      "item": [
+        {
+          "name": "Admin lista usuarios · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{userBaseUrl}}/api/v1/users?page=1&limit=20",
+            "description": "Muestra el listado paginado de usuarios con la cuenta de administrador."
+          },
+          "response": []
+        },
+        {
+          "name": "Operador intenta listar usuarios · 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{userBaseUrl}}/api/v1/users?page=1&limit=20",
+            "description": "Usa la misma ruta que el administrador. La cuenta de operador recibe un rechazo de autorización."
+          },
+          "response": []
+        },
+        {
+          "name": "Admin lista roles · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{userBaseUrl}}/api/v1/roles?page=1&limit=20",
+            "description": "Muestra los roles locales que administra el servicio de Usuario."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Productos",
+      "item": [
+        {
+          "name": "Cliente lista el catálogo · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('El catálogo incluye el producto de demostración', () => {",
+                  "  pm.expect(pm.response.json().some(product => product.sku === pm.variables.get('demoSku'))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{productBaseUrl}}/api/v1/products/?page=1&limit=100",
+            "description": "Muestra el catálogo sembrado. Busca PROD-002 en la respuesta para verlo en la lista."
+          },
+          "response": []
+        },
+        {
+          "name": "Cliente consulta precio y stock · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('La respuesta incluye SKU, precio y stock', () => {",
+                  "  const product = pm.response.json();",
+                  "  pm.expect(product.sku).to.eql(pm.variables.get('demoSku'));",
+                  "  pm.expect(Number(product.precio_venta)).to.be.greaterThan(0);",
+                  "  pm.expect(product.stock).to.be.at.least(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{productBaseUrl}}/api/v1/products/{{demoProductId}}",
+            "description": "Busca el ID del SKU automáticamente y muestra precio y stock actuales."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Pedidos",
+      "item": [
+        {
+          "name": "Cliente crea un pedido · 201",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201 o 202', () => {",
+                  "  pm.expect([201,202]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "pm.test('Pedido con dos unidades y total calculado por el servidor', () => {",
+                  "  const order = pm.response.json();",
+                  "  pm.expect(order.status).to.eql('PENDING');",
+                  "  pm.expect(order.items).to.have.lengthOf(1);",
+                  "  pm.expect(order.items[0].productId).to.eql(pm.variables.get('demoProductId'));",
+                  "  pm.expect(order.items[0].quantity).to.eql(2);",
+                  "  pm.expect(Math.round(Number(order.total) * 100)).to.eql(Number(pm.variables.get('demoPriceCents')) * 2);",
+                  "  pm.expect(pm.response.headers.get('Location')).to.eql('/api/v1/orders/' + order.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders",
+            "description": "Crea un pedido de dos unidades del SKU de demostración. Reserva stock. Puede responder 202 si la reserva quedó pendiente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{demoProductId}}\",\n      \"quantity\": 2\n    }\n  ],\n  \"observations\": \"Pedido creado desde la demo de Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cliente lista sus pedidos · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('La respuesta contiene la página de pedidos', () => {",
+                  "  pm.expect(pm.response.json().content).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders?page=0&size=20",
+            "description": "Muestra la página de pedidos del cliente. Si aún no hay pedidos, content es una lista vacía."
+          },
+          "response": []
+        },
+        {
+          "name": "Cliente consulta un pedido con sus ítems · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('El detalle corresponde al pedido preparado e incluye sus ítems', () => {",
+                  "  const order = pm.response.json();",
+                  "  pm.expect(order.id).to.eql(pm.variables.get('demoOrderId'));",
+                  "  pm.expect(order.items).to.be.an('array').that.is.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders/{{demoOrderId}}",
+            "description": "Busca un pedido que pertenezca al cliente. Si no existe, crea un pedido de una unidad para abrir esta pestaña de forma independiente."
+          },
+          "response": []
+        },
+        {
+          "name": "Cantidad cero en un pedido · 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders",
+            "description": "Envía un producto real con una cantidad inválida para mostrar la validación del backend.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{demoProductId}}\",\n      \"quantity\": 0\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Consultar pedidos sin token · 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "});",
+                  "",
+                  "pm.test('El servicio solicita autenticación Bearer', () => {",
+                  "  pm.expect(pm.response.headers.get('WWW-Authenticate')).to.eql('Bearer');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders?page=0&size=20",
+            "description": "Envía una consulta de pedidos con No Auth. Esta pestaña no inicia sesión."
+          },
+          "response": []
+        },
+        {
+          "name": "Operador intenta crear un pedido · 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders",
+            "description": "Intenta crear un pedido con un producto real y un token válido de operador.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    {\n      \"productId\": \"{{demoProductId}}\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cliente cancela un pedido y recupera stock · 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 o 202', () => {",
+                  "  pm.expect([200,202]).to.include(pm.response.code);",
+                  "});",
+                  "",
+                  "const cancelled = pm.response.json();",
+                  "pm.test('La orden preparada queda CANCELLED', () => {",
+                  "  pm.expect(cancelled.id).to.eql(pm.variables.get('demoOrderId'));",
+                  "  pm.expect(cancelled.status).to.eql('CANCELLED');",
+                  "  pm.expect(cancelled.inventoryStatus).to.eql(pm.response.code === 200 ? 'RELEASED' : 'RELEASING');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  pm.sendRequest({",
+                  "    url: pm.variables.get('productBaseUrl').replace(/\\/$/, '') + '/api/v1/products/' + pm.variables.get('demoProductId'),",
+                  "    method: 'GET',",
+                  "    header: { Authorization: 'Bearer ' + pm.variables.get('demoRequestToken') }",
+                  "  }, (error, product) => {",
+                  "    const initialStock = Number(pm.variables.get('demoStockBefore'));",
+                  "    pm.test('Producto recupera la unidad reservada y vuelve a ' + initialStock, () => {",
+                  "      pm.expect(error).to.eql(null);",
+                  "      pm.expect(product.code).to.eql(200);",
+                  "      pm.expect(product.json().stock).to.eql(initialStock);",
+                  "    });",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{demoRequestToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{orderBaseUrl}}/api/v1/orders/{{demoOrderId}}/cancel",
+            "description": "Antes de enviar, crea un pedido de una unidad. El POST visible en esta pestaña lo cancela. Los resultados comprueban el estado final y el stock si se liberó de inmediato."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

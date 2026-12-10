@@ -1,0 +1,99 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+  namespace: secureshop
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: public-security
+  namespace: secureshop
+spec:
+  headers:
+    stsSeconds: 31536000
+    contentTypeNosniff: true
+    customRequestHeaders:
+      X-Order-Inventory-Token: ""
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: request-size
+  namespace: secureshop
+spec:
+  buffering:
+    maxRequestBodyBytes: 1048576
+    memRequestBodyBytes: 131072
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: checkout-per-ip
+  namespace: secureshop
+spec:
+  rateLimit:
+    average: 20
+    period: 1s
+    burst: 40
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSOption
+metadata:
+  name: secureshop-tls
+  namespace: secureshop
+spec:
+  minVersion: VersionTLS12
+  sniStrict: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: secureshop-http
+  namespace: secureshop
+spec:
+  entryPoints: [web]
+  routes:
+    - kind: Rule
+      match: Host(`secureshop.example`) && PathPrefix(`/api/v1/`) && !PathPrefix(`/api/v1/internal`)
+      middlewares:
+        - name: https-redirect
+      services:
+        - name: api-gateway
+          port: 8080
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: secureshop-https
+  namespace: secureshop
+spec:
+  entryPoints: [websecure]
+  tls:
+    secretName: secureshop-tls
+    options:
+      name: secureshop-tls
+  routes:
+    - kind: Rule
+      match: Host(`secureshop.example`) && Path(`/api/v1/orders`) && Method(`POST`)
+      priority: 200
+      middlewares:
+        - name: public-security
+        - name: checkout-per-ip
+        - name: request-size
+      services:
+        - name: api-gateway
+          port: 8080
+    - kind: Rule
+      match: Host(`secureshop.example`) && PathPrefix(`/api/v1/`) && !PathPrefix(`/api/v1/internal`)
+      priority: 100
+      middlewares:
+        - name: public-security
+        - name: request-size
+      services:
+        - name: api-gateway
+          port: 8080

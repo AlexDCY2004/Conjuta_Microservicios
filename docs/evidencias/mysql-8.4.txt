@@ -1,0 +1,26 @@
+Motor MySQL 8.4.13
+El estado se muestra como órdenes/ítems/auditoría.
+PROD-001 x1: pedido creado, stock reservado, total 1200.00
+PROD-003 x2: pedido creado, stock reservado, total 130.00
+PROD-001 x1: pedido existente, stock reservado, total 1200.00
+PROD-003 x2: pedido existente, stock reservado, total 130.00
+MY01 Seed desde cero y segunda ejecución: 2/2/2, sin duplicados
+MY02 Creación HTTP 201 y consulta HTTP 200: 3/3/3, total 77.70, X-Request-Id eval-create
+MY03 Sin credenciales: HTTP 401; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY04 Operador crea una orden: HTTP 403; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY05 Cantidad cero: HTTP 400; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY06 Precio proporcionado por el cliente: HTTP 400; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY07 Producto inexistente: HTTP 422; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY08 Cliente cambia el estado: HTTP 403; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY09 CHECK real de cantidad: MySQL 3819; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY10 Trigger de auditoría: MySQL 1644; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY11 Cuenta runtime intenta borrar auditoría: MySQL 1142; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+MY12 SHOW GRANTS de la cuenta runtime:
+  GRANT SELECT, INSERT ON `order_db`.`order_audit` TO `orders_app`@`%`
+  GRANT SELECT, INSERT ON `order_db`.`order_items` TO `orders_app`@`%`
+  GRANT SELECT, INSERT, UPDATE ON `order_db`.`orders` TO `orders_app`@`%`
+  GRANT USAGE ON *.* TO `orders_app`@`%`
+MY13 Rollback por error al guardar auditoría: HTTP 500 sin detalles internos; MySQL 3/3/3 -> 3/3/3, pedido PENDING/RESERVED/77.70, stock 47
+  El log confirma ck_eval_rollback y omite los tokens de la prueba.
+MY14 Cancelación y repetición HTTP 200: 3/3/4, pedido CANCELLED/RELEASED/77.70, stock restaurado 50
+Resultado: 14 comprobaciones aprobadas.

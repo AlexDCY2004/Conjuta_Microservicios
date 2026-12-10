@@ -67,7 +67,7 @@ export class UsersController {
   }
 
   @Get()
-  @Roles('admin', 'operador')
+  @Roles('admin')
   findAll(
     @Query()
     pagination:

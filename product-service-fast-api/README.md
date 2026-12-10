@@ -104,6 +104,7 @@ APP_VERSION=1.0.0
 API_V1_STR=/api/v1
 
 ENABLE_SEED=true
+ENABLE_DOCS=true
 
 DB_HOST=127.0.0.1
 DB_PORT=5433
@@ -123,13 +124,13 @@ DB_PORT=5432
 Si tienes un `docker-compose.yml` propio del product-service:
 
 ```bash
-docker compose up -d
+docker compose -f docker-compose.product-db.yml up -d
 ```
 
 Verifica:
 
 ```bash
-docker compose ps
+docker compose -f docker-compose.product-db.yml ps
 ```
 
 El estado debería indicar algo similar a:
@@ -204,11 +205,22 @@ Salir:
 
 ## 8. Levantar FastAPI
 
-Con el entorno virtual activado:
+Con el entorno virtual activado, aplica las migraciones antes de iniciar la API.
 
 ```bash
+python -m alembic upgrade head
 uvicorn app.main:app --reload
 ```
+
+Si la base ya se creó con el antiguo `create_all`, comprueba que el catálogo coincide con `0001_catalog` y que la base aún no tiene historial de Alembic. Registra ese punto de partida con `python -m alembic stamp 0001_catalog` y luego ejecuta `python -m alembic upgrade head`.
+
+La documentación interactiva se habilita con `ENABLE_DOCS=true` para desarrollo. En producción, deja esa variable desactivada.
+
+Las actualizaciones y bajas de productos guardan en `product_audit` el usuario, el campo, los valores anterior y nuevo y `X-Request-Id`. El rol de ejecución de producción debe ser distinto al propietario de las migraciones. Dale permiso de inserción en `product_audit`, además de lectura para las columnas devueltas por la inserción. PostgreSQL rechaza cambios y borrados en los registros de auditoría.
+
+## Reservas de Pedidos
+
+Configura el mismo secreto `ORDER_INVENTORY_TOKEN` en Producto y Pedidos. La API interna queda deshabilitada en Producto cuando falta ese valor. Las rutas de inventario usan el encabezado `X-Order-Inventory-Token` y deben quedar accesibles solo desde la red interna. Conserva las filas de `stock_reservations`, ya que el ID de pedido permite reconocer reintentos y evitar un segundo movimiento de stock.
 
 Resultado esperado:
 
@@ -228,12 +240,6 @@ ENABLE_SEED=true
 al iniciar el proyecto se ejecutará:
 
 ```text
-init_db()
-      │
-      ▼
-crear tablas
-      │
-      ▼
 seed_database()
       │
       ├── categorías
@@ -307,8 +313,9 @@ python -m venv .venv
 
 pip install -r requirements.txt
 
-docker compose up -d
+docker compose -f docker-compose.product-db.yml up -d
 
+python -m alembic upgrade head
 uvicorn app.main:app --reload
 ```
 

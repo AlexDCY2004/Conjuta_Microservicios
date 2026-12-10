@@ -354,6 +354,47 @@ export class UsersService {
 
       .getOne();
   }
+  async recordLoginAttempt(
+    userId: string,
+    verifiedHash: string,
+    validPassword: boolean,
+  ): Promise<boolean> {
+    return this.usersRepository.manager.transaction(async (manager) => {
+      const users = manager.getRepository(User);
+      const user = await users
+        .createQueryBuilder('user')
+        .addSelect(['user.passwordHash', 'user.failedAttempts', 'user.lockedUntil'])
+        .where('user.id = :userId', { userId })
+        .andWhere('user.estado = true')
+        .setLock('pessimistic_write')
+        .getOne();
+      const now = Date.now();
+
+      if (
+        !user ||
+        user.passwordHash !== verifiedHash ||
+        (user.lockedUntil && user.lockedUntil.getTime() > now)
+      ) {
+        return false;
+      }
+
+      if (validPassword) {
+        if (user.failedAttempts || user.lockedUntil) {
+          await users.update(userId, { failedAttempts: 0, lockedUntil: null });
+        }
+        return true;
+      }
+
+      const failedAttempts = user.failedAttempts + 1;
+      const locked = failedAttempts >= 5;
+      await users.update(userId, {
+        failedAttempts: locked ? 0 : failedAttempts,
+        lockedUntil: locked ? new Date(now + 15 * 60_000) : null,
+      });
+      return false;
+    });
+  }
+
   async findActiveWithRoles(
     id: string,
   ): Promise<User | null> {

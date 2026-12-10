@@ -13,6 +13,10 @@ export const envSchema = z.object({
     .max(65535)
     .default(3001),
 
+  HOST: z
+    .string()
+    .optional(),
+
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:3000'),

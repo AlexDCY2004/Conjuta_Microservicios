@@ -1,5 +1,6 @@
 import {
   ClassSerializerInterceptor,
+  ConsoleLogger,
   ValidationPipe,
   VersioningType,
 } from '@nestjs/common';
@@ -39,6 +40,7 @@ async function bootstrap() {
     await NestFactory
       .create<NestExpressApplication>(
         AppModule,
+        { logger: new ConsoleLogger({ json: true }) },
       );
 
   const config =
@@ -219,8 +221,17 @@ async function bootstrap() {
       'PORT',
     ) ?? 3001;
 
+  const host =
+    config.get<string>(
+      'HOST',
+    ) ??
+    (nodeEnv === 'test'
+      ? '127.0.0.1'
+      : '0.0.0.0');
+
   await app.listen(
     port,
+    host,
   );
 
   console.log(

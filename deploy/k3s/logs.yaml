@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: secureshop-logs
+  namespace: secureshop
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush               2
+        Log_Level           info
+        storage.path        /buffers
+
+    [INPUT]
+        Name                tail
+        Tag                 secureshop
+        Path                /var/log/containers/*_secureshop_*.log
+        Exclude_Path        /var/log/containers/secureshop-logs-*_secureshop_*.log
+        multiline.parser    cri
+        DB                  /buffers/positions.db
+        storage.type        filesystem
+        Skip_Long_Lines     On
+
+    [OUTPUT]
+        Name                     loki
+        Match                    secureshop
+        Host                     ${LOKI_HOST}
+        Port                     ${LOKI_PORT}
+        HTTP_User                ${LOKI_USER}
+        HTTP_Passwd              ${LOKI_PASSWORD}
+        tls                      On
+        tls.verify               On
+        tls.verify_hostname      On
+        labels                   job=secureshop,node=${NODE_NAME}
+        line_format              json
+        Retry_Limit              False
+        storage.total_limit_size 512M
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: secureshop-logs
+  namespace: secureshop
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: secureshop-logs
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: secureshop-logs
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fluent-bit
+          image: cr.fluentbit.io/fluent/fluent-bit:5.2.1
+          args: ["-c", "/secureshop/fluent-bit.conf"]
+          envFrom:
+            - secretRef:
+                name: secureshop-loki
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: configuration
+              mountPath: /secureshop
+              readOnly: true
+            - name: node-logs
+              mountPath: /var/log
+              readOnly: true
+            - name: buffers
+              mountPath: /buffers
+      volumes:
+        - name: configuration
+          configMap:
+            name: secureshop-logs
+        - name: node-logs
+          hostPath:
+            path: /var/log
+            type: Directory
+        - name: buffers
+          hostPath:
+            path: /var/lib/secureshop-fluent-bit
+            type: DirectoryOrCreate

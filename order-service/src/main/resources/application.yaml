@@ -1,0 +1,43 @@
+server:
+  port: ${PORT:8001}
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+  forward-headers-strategy: none
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${ORDER_DB_URL:jdbc:mysql://127.0.0.1:3307/order_db}
+    username: ${ORDER_DB_USER:orders_app}
+    password: ${ORDER_DB_PASSWORD}
+  flyway:
+    locations: classpath:db/migration,classpath:db/mysql
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  jackson:
+    deserialization:
+      accept-float-as-int: false
+      fail-on-numbers-for-enums: true
+      fail-on-trailing-tokens: true
+      fail-on-unknown-properties: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+integrations:
+  users-url: ${USER_SERVICE_URL:http://127.0.0.1:3001}
+  products-url: ${PRODUCT_SERVICE_URL:http://127.0.0.1:8000}
+  inventory-token: ${ORDER_INVENTORY_TOKEN}
