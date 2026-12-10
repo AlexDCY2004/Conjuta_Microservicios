@@ -16,7 +16,7 @@ mvn spring-boot:run
 
 Conserva las contraseñas del primer arranque si vuelves a usar el volumen de MySQL. Puedes configurar `ORDER_DB_URL`, `ORDER_DB_USER`, `USER_SERVICE_URL`, `PRODUCT_SERVICE_URL` y `PORT`. Las URLs locales predeterminadas de Usuario y Producto usan los puertos 3001 y 8000. Pedidos escucha en 8001 y expone `GET /actuator/health`.
 
-Para producción, configura una cuenta de migraciones con permisos DDL y para crear los triggers con `SPRING_FLYWAY_USER` y `SPRING_FLYWAY_PASSWORD`. La cuenta de la aplicación necesita `SELECT`, `INSERT` y `UPDATE` sobre `orders`, `SELECT` e `INSERT` sobre `order_items` e `INSERT` sobre `order_audit`.
+El [Compose raíz](../compose.yaml) ejecuta Flyway en el contenedor `order-migrate` antes de iniciar Pedidos. Para otros despliegues, ejecuta las migraciones con una cuenta independiente que tenga permisos DDL y de creación de triggers. Desactiva Flyway en el proceso web después de migrar. La cuenta de la aplicación necesita `SELECT`, `INSERT` y `UPDATE` sobre `orders`, y `SELECT` e `INSERT` sobre `order_items` y `order_audit`.
 
 ## API
 

@@ -1,0 +1,32 @@
+name: Evaluación de SecureShop
+
+on:
+  push:
+    branches: [pedidos]
+  pull_request:
+    branches: [main, pedidos]
+
+permissions:
+  contents: read
+
+jobs:
+  integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar JUnit al construir y arrancar desde bases vacías
+        run: docker compose --env-file .env.example -p secureshop-evaluacion up --build --wait --wait-timeout 180
+      - name: Verificar MySQL y guardar resultados
+        run: |
+          set -o pipefail
+          python3 scripts/verify_mysql.py --project secureshop-evaluacion | tee resultado-mysql.txt
+      - name: Adjuntar evidencia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencia-mysql
+          path: resultado-mysql.txt
+          if-no-files-found: ignore

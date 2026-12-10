@@ -578,7 +578,7 @@
           ]
         },
         {
-          "name": "Operador puede consultar usuarios",
+          "name": "Operador no puede listar usuarios",
           "request": {
             "method": "GET",
             "header": [],
@@ -600,7 +600,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Operador puede consultar usuarios', function () { pm.response.to.have.status(200); });"
+                  "pm.test('Operador no puede listar usuarios (403)', function () { pm.response.to.have.status(403); });"
                 ]
               }
             }
